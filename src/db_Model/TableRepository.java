@@ -8,20 +8,17 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.table.TableModel;
-
 /**
  * Liest Daten aus der Datenbank.
  * <p>
  * Verantwortung (SRP): Diese Klasse fuehrt die Abfragen aus – sie ermittelt die
  * Tabellennamen und laedt den Inhalt einer Tabelle. Die Verbindung bekommt sie
- * von der {@link DbConnectionFactory}, die Umwandlung in ein TableModel
- * uebernimmt der {@link TableModelMapper}.
+ * von der {@link DbConnectionFactory}, die Umwandlung in ein Json-format
+ * uebernimmt der {@link JsonMapper}.
  */
 public class TableRepository {
 
 	private final DbConnectionFactory factory;
-	private final TableModelMapper mapper = new TableModelMapper();
 
 	/**
 	 * @param factory liefert die Verbindungen zur Datenbank
@@ -54,18 +51,18 @@ public class TableRepository {
 	 * geprueft, ob er wirklich in der Datenbank existiert (Schutz vor SQL-Injection).
 	 *
 	 * @param name Name der Tabelle
-	 * @return Spalten und Zeilen als TableModel fuer die JTable
+	 * @return Spalten und Zeilen als Json String
 	 * @throws SQLException bei Verbindungs- oder Abfragefehlern
 	 * @throws IllegalArgumentException wenn die Tabelle nicht existiert
 	 */
-	public TableModel loadTabelle(String name) throws SQLException {
+	public String loadTabelle(String name) throws SQLException {
 		if (!getTabellenNamen().contains(name)) {
 			throw new IllegalArgumentException("Unbekannte Tabelle: " + name);
 		}
 		try (Connection con = factory.getConnection();
 				PreparedStatement ps = con.prepareStatement("SELECT * FROM `" + name + "`");
 				ResultSet rs = ps.executeQuery()) {
-			return mapper.toTableModel(rs);   // innerhalb des try: rs ist noch offen
+			return JsonMapper.toJson(rs);   // innerhalb des try: rs ist noch offen
 		}
 	}
 }

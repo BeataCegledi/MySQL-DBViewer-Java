@@ -1,18 +1,27 @@
 package gui_View;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.event.MouseEvent;
+import java.io.File;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javax.swing.JButton;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.JTableHeader;
 import javax.swing.table.TableModel;
 
 /**
@@ -31,6 +40,12 @@ public class DbViewerFrame extends JFrame {
 	private JPanel contentPane;
 	private JList<String> tabellenListe;
 	private JTable tabelle;
+	private JButton jsonSpeichern;
+	private JTextField dbField;
+	private JButton dbLaden;
+	/** Titeltext ueber der Liste, solange keine Datenbank geladen ist. */
+	private static final String KEINE_DB = "(keine Datenbank)";
+	private final JLabel dbTitel = new JLabel(KEINE_DB);
 
 	/**
 	 * Erstellt das Fenster (noch unsichtbar, ohne Daten).
@@ -50,24 +65,48 @@ public class DbViewerFrame extends JFrame {
 
 		tabellenListe = new JList<>();
 		JScrollPane listScroll = new JScrollPane(tabellenListe);
+		
 		listScroll.setPreferredSize(new Dimension(180, 0));
 		contentPane.add(listScroll, BorderLayout.WEST);
-
+		listScroll.setColumnHeaderView(dbTitel);
 		tabelle = new JTable();
+		tabelle.setTableHeader(new JTableHeader(tabelle.getColumnModel()) {
+			@Override
+			public String getToolTipText(MouseEvent e) {
+				int view = columnAtPoint(e.getPoint());
+				if (view < 0) return null;                                  // Maus ueber keiner Spalte
+				int model = getTable().convertColumnIndexToModel(view);     // Spalten sind verschiebbar
+				return getTable().getModel().getColumnClass(model).getSimpleName();
+			}
+		});
+		tabelle.setAutoCreateRowSorter(true);
 		contentPane.add(new JScrollPane(tabelle), BorderLayout.CENTER);
+		JPanel oberePanel = new JPanel();
+		JLabel dbLabel = new JLabel("Datenbank: ");
+		oberePanel.add(dbLabel);
+		dbField = new JTextField("", 20);
+		oberePanel.add(dbField);
+		dbLaden = new JButton("Tabellen laden");
+		oberePanel.add(dbLaden);
+		jsonSpeichern = new JButton("JSON speichern");
+		oberePanel.add(jsonSpeichern);
+		contentPane.add(oberePanel,  BorderLayout.NORTH);
 	}
 
 	/**
-	 * Fragt den Benutzer nach dem Datenbanknamen.
-	 *
-	 * @param baseUrl Server-URL, die im Dialog angezeigt wird
-	 * @return der eingegebene Name oder {@code null}, wenn abgebrochen wurde
+	 * @return der im Textfeld eingegebene Datenbankname, ohne Leerzeichen am Rand
 	 */
-	public String askDatabaseName(String baseUrl) {
-		return JOptionPane.showInputDialog(this,
-				"Bitte geben Sie den Datenbanknamen ein",
-				"Aktuelle Datenbanklokation: " + baseUrl,
-				JOptionPane.QUESTION_MESSAGE);
+	public String getDatenbank() {
+		return dbField.getText().trim();
+	}
+
+	/**
+	 * Zeigt den Namen der geladenen Datenbank als Titel ueber der Tabellenliste.
+	 *
+	 * @param name Name der Datenbank oder {@code null}, wenn keine geladen ist
+	 */
+	public void showDatenbank(String name) {
+		dbTitel.setText(name == null ? KEINE_DB : name);
 	}
 
 	/**
@@ -83,9 +122,10 @@ public class DbViewerFrame extends JFrame {
 	/**
 	 * Zeigt den Inhalt einer Tabelle im zentralen Bereich an.
 	 *
-	 * @param model das fertige TableModel (Spalten + Zeilen)
+	 * @param json JSON-Text mit Spalten und Zeilen
 	 */
-	public void showTableData(TableModel model) {
+	public void showTableData(String json) {
+		TableModel model = JsonToTable.toTable(json);
 		tabelle.setModel(model);
 	}
 
@@ -99,8 +139,7 @@ public class DbViewerFrame extends JFrame {
 	}
 
 	/**
-	 * Registriert einen Listener, der den Namen der angeklic
-	 * kten Tabelle erhaelt.
+	 * Registriert einen Listener, der den Namen der angeklickten Tabelle erhaelt.
 	 *
 	 * @param consumer bekommt den ausgewaehlten Tabellennamen
 	 */
@@ -110,5 +149,37 @@ public class DbViewerFrame extends JFrame {
 			String tabellenName = tabellenListe.getSelectedValue();
 			if (tabellenName != null) consumer.accept(tabellenName);
 		}); 
+	}
+	
+	/**
+	 * Registriert die Aktion fuer den Button „JSON speichern“.
+	 *
+	 * @param aktion wird bei jedem Klick ausgefuehrt
+	 */
+	public void onSpeichern(Runnable aktion) {
+		jsonSpeichern.addActionListener(e -> aktion.run());
+	}
+
+	/**
+	 * Fragt mit einem Speichern-Dialog nach dem Zielpfad.
+	 *
+	 * @param ordner   Startordner des Dialogs
+	 * @param fileName vorgeschlagener Dateiname ohne Endung (z. B. der Tabellenname)
+	 * @return der gewaehlte Pfad oder {@code null}, wenn abgebrochen wurde
+	 */
+	public Path askSpeicherort(Path ordner, String fileName) {
+		JFileChooser fch = new JFileChooser(ordner.toFile());
+		fch.setSelectedFile(new File(fileName + ".json"));
+		if (fch.showSaveDialog(contentPane) != JFileChooser.APPROVE_OPTION) return null;
+		else return fch.getSelectedFile().toPath();
+	}
+	
+	/**
+	 * Registriert die Aktion fuer den Button „Tabellen laden“.
+	 *
+	 * @param aktion wird bei jedem Klick ausgefuehrt
+	 */
+	public void onLaden(Runnable aktion) {
+		dbLaden.addActionListener(e -> aktion.run());
 	}
 }
